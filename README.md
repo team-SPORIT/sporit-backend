@@ -1,6 +1,8 @@
 # sporit-backend
 [sporit] 운동인을 위한 기록 공유 어플
 
+Node.js 22 이상이 필요하다.
+
 ## 환경 변수
 
 `.env.example`을 복사해 `.env`를 만든다.
@@ -15,6 +17,7 @@
 | `S3_FORCE_PATH_STYLE` | (선택) 버킷 접속이 안 될 때 `true`로 바꿔 시도한다(path-style 주소). 기본 `false` |
 | `SLOW_REQUEST_MS` | (선택) 응답 시간이 이 값(ms) 이상인 요청을 `[SLOW]` 경고로 표시한다. 기본 `500` |
 | `SLOW_QUERY_MS` | (선택) 이 값(ms) 이상 걸린 DB 쿼리를 `[SLOW QUERY]` 경고로 남긴다. 기본 `200` |
+| `FIREBASE_SERVICE_ACCOUNT` | (선택) 푸시 알림(FCM)용 Firebase 서비스 계정 키 JSON 전체(한 줄). 없거나 잘못되면 푸시만 비활성화되고 서버는 정상 기동한다. 시크릿이므로 커밋하지 않는다 |
 
 DB에는 `public` 스키마만 있고 Supabase `auth` 스키마는 없다. `profiles.id`는 Supabase 유저 ID와 같은 값이지만 `auth.users`로의 외래키는 없으므로, 회원 탈퇴 시 `profiles` 행을 먼저 지우고 Supabase 계정을 삭제한다.
 

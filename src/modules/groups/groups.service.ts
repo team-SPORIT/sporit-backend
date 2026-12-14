@@ -479,8 +479,8 @@ export class GroupsService {
     return share;
   }
 
-  // 내가 해당 그룹에 [start, end) 시간 범위로 공유한 기록이 있는지 (잠금 판단용)
-  private async isUnlockedFor(
+  // 내가 해당 그룹에 [start, end) 시간 범위로 공유한 기록이 있는지 (피드 잠금, 깨우기 판단용)
+  async isUnlockedFor(
     userId: string,
     groupId: bigint,
     start: Date,

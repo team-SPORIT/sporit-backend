@@ -18,6 +18,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { StatsModule } from './modules/stats/stats.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
+import { PushModule } from './modules/push/push.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { CalendarModule } from './modules/calendar/calendar.module';
     StatsModule,
     CategoriesModule,
     CalendarModule,
+    PushModule,
   ],
   controllers: [AppController],
   providers: [
