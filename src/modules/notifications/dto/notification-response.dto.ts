@@ -14,7 +14,15 @@ export class NotificationGroupDto {
   colorHex: string | null;
 }
 
-// 보낸 사람은 의도적으로 내려주지 않는다
+// 보낸 사람은 id와 nickname만 내려준다
+export class NotificationSenderDto {
+  @ApiProperty({ type: String, format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ example: '운동하는 곰' })
+  nickname: string;
+}
+
 export class NotificationResponseDto {
   @ApiProperty({ type: String, example: '1' })
   id: bigint;
@@ -30,4 +38,7 @@ export class NotificationResponseDto {
 
   @ApiProperty({ type: NotificationGroupDto })
   group: NotificationGroupDto;
+
+  @ApiProperty({ type: NotificationSenderDto })
+  sender: NotificationSenderDto;
 }

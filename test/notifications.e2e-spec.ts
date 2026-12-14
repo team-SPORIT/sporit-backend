@@ -24,9 +24,10 @@ interface Notification {
   message: string;
   createdAt: string;
   group: { id: string; name: string; color: string; colorHex: string };
+  sender: { id: string; nickname: string };
 }
 
-// 알림 목록: 나에게 온 깨우기만, 최신순 50개, 보낸 사람은 노출하지 않는다
+// 알림 목록: 나에게 온 깨우기만, 최신순 50개, 보낸 사람은 id와 nickname만 노출한다
 describe('알림 목록 (e2e)', () => {
   let app: INestApplication<App>;
 
@@ -35,7 +36,7 @@ describe('알림 목록 (e2e)', () => {
     id: '',
     token: '',
   });
-  const users = { a: newUser('a'), b: newUser('b') };
+  const users = { a: newUser('a'), b: newUser('b'), c: newUser('c') };
   const password = 'Test1234!';
   const groupName = `E2E 알림 ${runId}`;
   let groupId: string;
@@ -112,7 +113,18 @@ describe('알림 목록 (e2e)', () => {
     );
   });
 
-  it('정해진 필드만 내려주고 보낸 사람 정보는 없다', async () => {
+  it('sender는 id와 nickname만 담고 email 등 다른 필드는 없다', async () => {
+    // 새어 나가면 드러나도록 내부용/다른 컬럼을 채워 둔다
+    const internal = {
+      email: `leak-${runId}@example.com`,
+      firebase_uid: `leak-uid-${runId}`,
+      profile_image: `https://example.com/leak-${runId}.png`,
+    };
+    const sender = await prisma.profiles.update({
+      where: { id: users.a.id },
+      data: internal,
+    });
+
     const res = await list(users.b.token).expect(200);
     const [first] = res.body as Notification[];
 
@@ -130,8 +142,36 @@ describe('알림 목록 (e2e)', () => {
         color: 'blue',
         colorHex: '#0079FF',
       },
+      sender: { id: users.a.id, nickname: sender.nickname },
     });
-    expect(JSON.stringify(res.body)).not.toContain(users.a.id);
+    for (const value of Object.values(internal)) {
+      expect(JSON.stringify(res.body)).not.toContain(value);
+    }
+  });
+
+  // wake_up_logs.sender_id는 ON DELETE CASCADE라 sender가 없는 알림은 생기지 않는다
+  it('보낸 사람의 프로필이 지워지면 그 알림도 목록에서 빠진다', async () => {
+    await prisma.wake_up_logs.create({
+      data: {
+        group_id: BigInt(groupId),
+        sender_id: users.c.id,
+        target_id: users.b.id,
+        sent_date: getKstToday(),
+        message: '탈퇴할 사람의 알림',
+      },
+    });
+    const before = await list(users.b.token).expect(200);
+    expect((before.body as Notification[])[0]).toMatchObject({
+      message: '탈퇴할 사람의 알림',
+      sender: { id: users.c.id },
+    });
+
+    await prisma.profiles.delete({ where: { id: users.c.id } });
+
+    const after = await list(users.b.token).expect(200);
+    expect((after.body as Notification[]).map((item) => item.message)).toEqual(
+      Array.from({ length: 50 }, (_, i) => `알림 ${i}`),
+    );
   });
 
   it('남에게 온 알림은 섞이지 않는다', async () => {
