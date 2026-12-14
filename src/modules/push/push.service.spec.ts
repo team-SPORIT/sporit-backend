@@ -13,8 +13,9 @@ jest.mock('firebase-admin/messaging', () => ({
 const wakeUp = {
   notificationId: 7n,
   groupId: 3n,
-  title: '운동화 끈 묶을 시간이에요',
-  body: '새벽 러닝 · 민수님이 깨웠어요',
+  message: '운동화 끈 묶을 시간이에요',
+  groupName: '새벽 러닝',
+  senderNickname: '민수',
   colorHex: '#0079FF',
 };
 
@@ -46,7 +47,7 @@ describe('PushService', () => {
 
   afterEach(() => warn.mockRestore());
 
-  it('상대의 모든 FID에 명세대로 보낸다 (data 값은 모두 문자열)', async () => {
+  it('상대의 모든 FID에 data만 보낸다 (notification 블록 없음, data 값은 모두 문자열)', async () => {
     await createService().sendWakeUp('target', wakeUp);
 
     expect(findMany).toHaveBeenCalledWith({
@@ -59,25 +60,20 @@ describe('PushService', () => {
     ]);
     expect(send.mock.calls[0][0]).toStrictEqual({
       fid: 'fid-1',
-      notification: { title: wakeUp.title, body: wakeUp.body },
       data: {
         type: 'wake_up',
         notificationId: '7',
         groupId: '3',
+        message: '운동화 끈 묶을 시간이에요',
+        groupName: '새벽 러닝',
+        senderNickname: '민수',
         colorHex: '#0079FF',
       },
-      android: {
-        priority: 'high',
-        notification: {
-          channelId: 'wake_up',
-          icon: 'ic_stat_sporit',
-          color: '#0079FF',
-        },
-      },
+      android: { priority: 'high' },
     });
   });
 
-  it('colorHex가 없으면 data.colorHex와 android color를 넣지 않는다', async () => {
+  it('colorHex가 없으면 data.colorHex를 넣지 않는다', async () => {
     await createService().sendWakeUp('target', {
       ...wakeUp,
       colorHex: null,
@@ -85,8 +81,19 @@ describe('PushService', () => {
 
     const [message] = send.mock.calls[0];
     expect(message.data).not.toHaveProperty('colorHex');
-    expect(message.android?.notification).not.toHaveProperty('color');
   });
+
+  it.each([null, undefined])(
+    'senderNickname이 %s면 빈 문자열을 보낸다',
+    async (senderNickname) => {
+      await createService().sendWakeUp('target', {
+        ...wakeUp,
+        senderNickname,
+      });
+
+      expect(send.mock.calls[0][0].data?.senderNickname).toBe('');
+    },
+  );
 
   it.each([
     'messaging/installation-id-not-registered',
@@ -111,6 +118,25 @@ describe('PushService', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(code));
     },
   );
+
+  // 에러 메시지에는 FID, 닉네임, 키가 섞일 수 있어 코드나 종류만 남긴다
+  it('전송 실패 로그에 에러 메시지를 남기지 않는다', async () => {
+    const secret = `fid-1 ${wakeUp.senderNickname} private-key`;
+    send.mockRejectedValueOnce(new Error(secret));
+    send.mockRejectedValueOnce(
+      Object.assign(new Error(secret), { code: 'messaging/internal-error' }),
+    );
+
+    await createService().sendWakeUp('target', wakeUp);
+    findMany.mockRejectedValueOnce(new TypeError(secret));
+    await createService().sendWakeUp('target', wakeUp);
+
+    expect(warn.mock.calls.map(([line]) => String(line)).sort()).toEqual([
+      '푸시 전송 실패: Error',
+      '푸시 전송 실패: TypeError',
+      '푸시 전송 실패: messaging/internal-error',
+    ]);
+  });
 
   it('DB 조회가 실패해도 예외를 던지지 않는다', async () => {
     findMany.mockRejectedValueOnce(new Error('db down'));

@@ -13,8 +13,9 @@ const UNREGISTERED_CODES = [
 export interface WakeUpPush {
   notificationId: bigint;
   groupId: bigint;
-  title: string;
-  body: string;
+  message: string;
+  groupName: string;
+  senderNickname: string | null | undefined;
   colorHex: string | null;
 }
 
@@ -47,33 +48,36 @@ export class PushService implements OnModuleInit {
         registrations.map(({ fid }) => this.sendToFid(messaging, fid, push)),
       );
     } catch (error) {
-      this.logger.warn(`푸시 전송 실패: ${String(error)}`);
+      this.logger.warn(`푸시 전송 실패: ${this.errorKind(error)}`);
     }
   }
 
+  // data만 보내고 알림은 앱이 직접 그린다. data 값은 모두 문자열이어야 한다
   private async sendToFid(
     messaging: Messaging,
     fid: string,
-    { notificationId, groupId, title, body, colorHex }: WakeUpPush,
+    {
+      notificationId,
+      groupId,
+      message,
+      groupName,
+      senderNickname,
+      colorHex,
+    }: WakeUpPush,
   ) {
     try {
       await messaging.send({
         fid,
-        notification: { title, body },
         data: {
           type: 'wake_up',
           notificationId: notificationId.toString(),
           groupId: groupId.toString(),
+          message,
+          groupName,
+          senderNickname: senderNickname ?? '',
           ...(colorHex && { colorHex }),
         },
-        android: {
-          priority: 'high',
-          notification: {
-            channelId: 'wake_up',
-            icon: 'ic_stat_sporit',
-            ...(colorHex && { color: colorHex }),
-          },
-        },
+        android: { priority: 'high' },
       });
     } catch (error) {
       const code = (error as { code?: string }).code;
@@ -81,7 +85,14 @@ export class PushService implements OnModuleInit {
         await this.prisma.push_registrations.deleteMany({ where: { fid } });
         return;
       }
-      this.logger.warn(`푸시 전송 실패: ${code ?? String(error)}`);
+      this.logger.warn(`푸시 전송 실패: ${this.errorKind(error)}`);
     }
+  }
+
+  // 에러 메시지에는 FID, 닉네임, 키 내용이 섞일 수 있어 로그에는 코드나 종류만 남긴다
+  private errorKind(error: unknown): string {
+    const code = (error as { code?: string } | null)?.code;
+    if (code) return code;
+    return error instanceof Error ? error.name : typeof error;
   }
 }

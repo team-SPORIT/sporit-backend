@@ -13,7 +13,7 @@ describe('WakeUpsService 푸시 내용', () => {
   const service = new WakeUpsService(
     {
       group_members: { findUnique: findMembership },
-      profiles: { findUniqueOrThrow: findProfile },
+      profiles: { findUnique: findProfile },
       wake_up_logs: { create: createLog },
     } as unknown as PrismaService,
     { isUnlockedFor } as unknown as GroupsService,
@@ -37,7 +37,7 @@ describe('WakeUpsService 푸시 내용', () => {
     );
   });
 
-  it('본문에 그룹 이름과 보낸 사람 닉네임을 담고, 제목은 저장한 문구다', async () => {
+  it('저장한 문구, 그룹 이름, 보낸 사람 닉네임을 푸시에 넘긴다 (닉네임 조회 1회)', async () => {
     await service.create('sender', 3n, 'target');
 
     expect(findProfile).toHaveBeenCalledTimes(1);
@@ -48,9 +48,23 @@ describe('WakeUpsService 푸시 내용', () => {
     expect(sendWakeUp).toHaveBeenCalledWith('target', {
       notificationId: 7n,
       groupId: 3n,
-      title: '운동화 끈 묶을 시간이에요',
-      body: '새벽 러닝 · 민수님이 깨웠어요',
+      message: '운동화 끈 묶을 시간이에요',
+      groupName: '새벽 러닝',
+      senderNickname: '민수',
       colorHex: '#0079FF',
     });
+  });
+
+  it('보낸 사람 프로필을 못 찾아도 깨우기는 성공한다', async () => {
+    findProfile.mockResolvedValue(null);
+
+    await expect(service.create('sender', 3n, 'target')).resolves.toMatchObject(
+      { id: 7n },
+    );
+
+    expect(sendWakeUp).toHaveBeenCalledWith(
+      'target',
+      expect.objectContaining({ senderNickname: undefined }),
+    );
   });
 });

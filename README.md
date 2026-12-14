@@ -30,6 +30,22 @@ Firebase Auth로 전환하는 기간이라 API는 두 가지 Bearer 토큰을 �
 - Firebase 토큰은 프로필이 연결되기 전에는 `/auth/sync` 외의 API에서 401이다.
 - `profiles.email`, `profiles.firebase_uid`는 내부용이라 API 응답에 포함하지 않는다.
 
+## 깨우기 푸시
+
+`POST /groups/:groupId/wake-ups`가 상대의 모든 기기에 FCM **data 전용 메시지**를 보낸다(`android.priority`는 `high`). `notification` 블록이 없으므로 **알림은 앱이 직접 그린다.**
+
+| `data` 키 | 값 (모두 문자열) |
+| --- | --- |
+| `type` | `wake_up` |
+| `notificationId` | 알림 ID (`GET /notifications`의 `id`) |
+| `groupId` | 그룹 ID |
+| `message` | 깨우기 문구 |
+| `groupName` | 그룹 이름 |
+| `senderNickname` | 깨운 사람 닉네임. 알 수 없으면 빈 문자열 |
+| `colorHex` | 그룹 색상(예: `#0079FF`). 색상이 없으면 키 자체가 빠진다 |
+
+APNs 설정은 보내지 않아 iOS 기기에는 알림이 표시되지 않는다.
+
 ## 이미지 저장소
 
 프로필/기록 이미지는 Railway Bucket(비공개)에 저장한다.
