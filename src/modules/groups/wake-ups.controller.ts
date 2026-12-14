@@ -39,7 +39,7 @@ export class WakeUpsController {
   @ApiOperation({
     summary: '친구 깨우기',
     description:
-      '오늘(KST) 이 그룹에 기록을 올린 멤버가 아직 안 올린 멤버를 하루에 한 번 깨운다. 무작위 문구를 저장하고 상대 기기로 푸시를 보낸다. 푸시에 실패해도 201이다.',
+      '오늘(KST) 이 그룹에 기록을 올린 멤버가 아직 안 올린 멤버를 하루에 한 번 깨운다. 무작위 문구를 저장하고 상대 기기로 data 전용 푸시(type, notificationId, groupId, message, groupName, senderNickname, colorHex)를 보내며, 알림은 앱이 직접 그린다. 푸시에 실패해도 201이다.',
   })
   @ApiParam({ name: 'groupId', description: '그룹 ID' })
   @ApiCreatedResponse({ type: WakeUpResponseDto })
