@@ -27,6 +27,10 @@ const adapter = new PrismaPg({
   keepAlive: true,
 });
 
+// 내부용 컬럼은 모든 조회/생성/수정 결과에서 뺀다 (프로필 행을 그대로 응답하는 곳이 있어 전역으로 막는다).
+// 필요한 곳에서만 select로 명시해서 읽는다
+const OMIT = { profiles: { email: true, firebase_uid: true } } as const;
+
 const DEFAULT_SLOW_QUERY_MS = 200;
 // 로그가 지나치게 길어지지 않게 쿼리 문장은 이 길이까지만 남긴다
 const MAX_QUERY_LOG_LENGTH = 1000;
@@ -42,8 +46,8 @@ export class PrismaService
     // 테스트에서는 쿼리 이벤트 자체를 받지 않는다
     super(
       isTimingLogEnabled()
-        ? { adapter, log: [{ emit: 'event', level: 'query' }] }
-        : { adapter },
+        ? { adapter, omit: OMIT, log: [{ emit: 'event', level: 'query' }] }
+        : { adapter, omit: OMIT },
     );
 
     if (isTimingLogEnabled()) {
