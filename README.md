@@ -11,15 +11,24 @@ Node.js 22 이상이 필요하다.
 | --- | --- |
 | `DATABASE_URL` | Railway PostgreSQL 연결 주소. **배포 서버는 Railway 내부 주소**(`*.railway.internal`), **로컬은 외부(public) 주소**(`*.proxy.rlwy.net`)를 사용한다. 내부 주소는 Railway 네트워크 안에서만 접속된다 |
 | `DB_POOL_IDLE_MS`, `DB_POOL_MAX` | (선택) DB 커넥션 풀 설정. 놀고 있는 연결을 닫기까지의 시간(ms, 기본 `300000`=5분)과 최대 연결 수(기본 `10`). 풀은 keep-alive를 켜고 최소 1개 연결을 유지해, 요청이 뜸할 때 첫 요청이 재연결 때문에 느려지는 것을 줄인다 |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` | 인증(Auth)은 계속 Supabase를 사용한다 |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` | Supabase 인증(Auth). Firebase 전환 기간 동안 함께 사용한다 |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | 이미지 저장소(Railway Buckets, S3 호환, 비공개 버킷). `S3_REGION`은 `auto` |
 | `S3_URL_EXPIRES_SEC` | (선택) 이미지 presigned URL 만료 시간(초). 기본 `3600` |
 | `S3_FORCE_PATH_STYLE` | (선택) 버킷 접속이 안 될 때 `true`로 바꿔 시도한다(path-style 주소). 기본 `false` |
 | `SLOW_REQUEST_MS` | (선택) 응답 시간이 이 값(ms) 이상인 요청을 `[SLOW]` 경고로 표시한다. 기본 `500` |
 | `SLOW_QUERY_MS` | (선택) 이 값(ms) 이상 걸린 DB 쿼리를 `[SLOW QUERY]` 경고로 남긴다. 기본 `200` |
-| `FIREBASE_SERVICE_ACCOUNT` | (선택) 푸시 알림(FCM)용 Firebase 서비스 계정 키 JSON 전체(한 줄). 없거나 잘못되면 푸시만 비활성화되고 서버는 정상 기동한다. 시크릿이므로 커밋하지 않는다 |
+| `FIREBASE_SERVICE_ACCOUNT` | (선택) Firebase 서비스 계정 키 JSON 전체(한 줄). 로그인(Firebase Auth)과 푸시(FCM)가 함께 쓴다. 없거나 잘못되면 Firebase 토큰은 401, 푸시는 비활성화되고 Supabase 로그인과 서버 기동은 정상이다. 시크릿이므로 커밋하지 않는다 |
 
-DB에는 `public` 스키마만 있고 Supabase `auth` 스키마는 없다. `profiles.id`는 Supabase 유저 ID와 같은 값이지만 `auth.users`로의 외래키는 없으므로, 회원 탈퇴 시 `profiles` 행을 먼저 지우고 Supabase 계정을 삭제한다.
+DB에는 `public` 스키마만 있고 Supabase `auth` 스키마는 없다. 로그인 계정과 `profiles` 사이에는 외래키가 없다.
+
+## 인증
+
+Firebase Auth로 전환하는 기간이라 API는 두 가지 Bearer 토큰을 모두 받는다. 토큰의 `iss`가 `https://securetoken.google.com/<서비스 계정의 project_id>`면 Firebase ID 토큰, 그 외는 Supabase access token으로 검증한다.
+
+- `profiles.id`(uuid)는 바뀌지 않는다. Supabase 가입자는 Supabase 유저 ID와 같고, Firebase 가입자는 서버가 새로 만든다. Firebase uid는 `profiles.firebase_uid`에 저장한다.
+- 앱은 로그인 직후 `POST /auth/sync`를 호출한다. Firebase 토큰은 uid → 인증된(`email_verified`) 이메일이 같은 미연결 프로필 → 신규 생성 순서로 처리한다. 같은 이메일의 미연결 프로필이 여러 개면 409이다.
+- Firebase 토큰은 프로필이 연결되기 전에는 `/auth/sync` 외의 API에서 401이다.
+- `profiles.email`, `profiles.firebase_uid`는 내부용이라 API 응답에 포함하지 않는다.
 
 ## 이미지 저장소
 

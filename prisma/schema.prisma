@@ -44,6 +44,8 @@ model profiles {
   created_at                                    DateTime                @default(now()) @db.Timestamptz(6)
   updated_at                                    DateTime                @default(now()) @db.Timestamptz(6)
   theme                                         theme_type              @default(blue)
+  firebase_uid                                  String?                 @unique @db.VarChar(128)
+  email                                         String?                 @db.VarChar(320)
   exercise_categories                           exercise_categories[]
   exercise_category_map                         exercise_category_map[]
   exercises                                     exercises[]

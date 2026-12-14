@@ -18,7 +18,9 @@ async function bootstrap() {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Sporit API')
-    .setDescription('Sporit 백엔드 API 문서')
+    .setDescription(
+      'Sporit 백엔드 API 문서. Bearer 토큰은 Firebase ID 토큰 또는 Supabase access token',
+    )
     .setVersion('1.0')
     .addBearerAuth()
     .build();

@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client';
+import { FirebaseAuthService } from '../../common/firebase/firebase-auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../../common/supabase/supabase.service';
 import {
@@ -23,6 +24,7 @@ export class ProfilesService {
     private readonly prisma: PrismaService,
     private readonly supabase: SupabaseService,
     private readonly storage: StorageService,
+    private readonly firebaseAuth: FirebaseAuthService,
   ) {}
 
   // 로그인한 유저 본인의 프로필 조회
@@ -118,16 +120,42 @@ export class ProfilesService {
 
   // 회원 탈퇴 처리 순서 (DB는 Supabase가 아닌 Railway PostgreSQL이라 auth.users 삭제가 profiles로 CASCADE되지 않는다):
   // 1. [DB 트랜잭션] 내가 그룹장인 그룹 정리 (위임/삭제가 끝난 그룹은 더 이상 내 그룹이 아니므로 재실행해도 안전)
-  // 2. profiles 행 삭제 -> 기록/댓글/좋아요/통계 등 나머지 데이터는 DB의 CASCADE로 함께 삭제.
-  //    (Storage 사진은 profiles/{userId}/, records/{userId}/ prefix 기준이라 행이 지워진 뒤에도 정리할 수 있다)
-  // 3. Supabase 계정 삭제(auth.admin.deleteUser). 실패하면 500
-  // 4. 계정 삭제가 성공한 뒤 Storage 사진 삭제(StorageService.deleteByPrefix). 실패해도 예외를 던지지 않고 경고 로그만 남긴다(탈퇴는 성공으로 응답)
-  // 3에서 실패해도 JWT가 유효한 채로 재요청하면 1·2는 대상이 없어 no-op이고 3부터 다시 시도하므로 재시도해도 안전하다(멱등).
+  // 2~3. profiles 행 삭제(기록/댓글/좋아요/통계 등은 DB의 CASCADE)와 로그인 계정 삭제. firebase_uid 유무로 순서가 다르다.
+  //   - 없음: profiles 삭제 -> Supabase 계정 삭제
+  //   - 있음: Supabase 계정 삭제 -> Firebase 계정 삭제 -> profiles 삭제.
+  //     Firebase 토큰은 프로필이 있어야 인증되고 firebase_uid도 프로필에만 있어서, 먼저 지우면 재시도할 수 없다.
+  //     계정이 지워져도 토큰은 만료(약 1시간)까지 서명 검증을 통과하므로 그 사이 재시도할 수 있다
+  // 4. 마지막으로 Storage 사진 삭제(StorageService.deleteByPrefix). 실패해도 예외를 던지지 않고 경고 로그만 남긴다(탈퇴는 성공으로 응답)
+  // 2~3에서 실패하면 500이고, 다시 요청하면 이미 끝난 단계는 no-op/성공이 되어 이어서 처리된다(멱등).
   async withdraw(userId: string) {
     await this.handleOwnedGroups(userId);
-    await this.deleteProfile(userId);
-    await this.deleteAuthUser(userId);
+
+    const profile = await this.prisma.profiles.findUnique({
+      where: { id: userId },
+      select: { firebase_uid: true },
+    });
+    if (profile?.firebase_uid) {
+      await this.deleteAuthUser(userId, profile.firebase_uid);
+      await this.deleteLinkedProfile(userId);
+    } else {
+      await this.deleteProfile(userId);
+      await this.deleteAuthUser(userId, null);
+    }
+
     await this.cleanupStorage(userId);
+  }
+
+  // 외부 계정을 모두 지운 뒤의 프로필 삭제. 여기서만 실패하면 데이터가 남을 수 있어 로그를 남긴다
+  private async deleteLinkedProfile(userId: string) {
+    try {
+      await this.deleteProfile(userId);
+    } catch (error) {
+      // 에러 메시지에는 데이터 값이 섞일 수 있어 종류만 남긴다
+      this.logger.error(
+        `로그인 계정 삭제 후 프로필 삭제 실패 (userId=${userId}, error=${this.errorKind(error)})`,
+      );
+      throw new InternalServerErrorException('회원 탈퇴에 실패했습니다.');
+    }
   }
 
   // profiles 행 삭제. 이미 없으면 0건 삭제로 끝나므로 재시도해도 에러가 없다
@@ -184,6 +212,13 @@ export class ProfilesService {
         );
       }
     }
+  }
+
+  private errorKind(error: unknown): string {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      return error.code;
+    }
+    return error instanceof Error ? error.name : typeof error;
   }
 
   private errorMessage(error: unknown): string {
@@ -302,8 +337,28 @@ export class ProfilesService {
     return a > b ? a : b;
   }
 
-  // Supabase 계정 삭제(service_role). 이미 없는 계정이면 성공으로 보고, 그 외 실패는 500으로 던져 탈퇴 실패를 알린다
-  private async deleteAuthUser(userId: string) {
+  // 로그인 계정 삭제. 이미 없는 계정이면 성공으로 보고, 그 외 실패는 500으로 던져 탈퇴 실패를 알린다
+  private async deleteAuthUser(userId: string, firebaseUid: string | null) {
+    await this.deleteSupabaseUser(userId);
+    if (firebaseUid) await this.deleteFirebaseUser(userId, firebaseUid);
+  }
+
+  private async deleteFirebaseUser(userId: string, firebaseUid: string) {
+    try {
+      await this.firebaseAuth.deleteUser(firebaseUid);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === 'auth/user-not-found') return;
+
+      this.logger.error(
+        `Firebase 계정 삭제 실패 (userId=${userId}, error=${code ?? this.errorKind(error)})`,
+      );
+      throw new InternalServerErrorException('회원 탈퇴에 실패했습니다.');
+    }
+  }
+
+  // Supabase 계정 삭제(service_role). Firebase로만 가입한 사용자는 계정이 없어 404가 된다
+  private async deleteSupabaseUser(userId: string) {
     const { error } = await this.supabase
       .getClient()
       .auth.admin.deleteUser(userId);

@@ -1,22 +1,14 @@
 import { Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { cert, initializeApp } from 'firebase-admin/app';
 import type { FidMessage } from 'firebase-admin/messaging';
+import { FirebaseService } from '../../common/firebase/firebase.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PushService } from './push.service';
 
 const send = jest.fn<Promise<string>, [FidMessage]>();
 
-jest.mock('firebase-admin/app', () => ({
-  cert: jest.fn(() => 'credential'),
-  getApps: jest.fn(() => []),
-  initializeApp: jest.fn(() => 'app'),
-}));
 jest.mock('firebase-admin/messaging', () => ({
   getMessaging: jest.fn(() => ({ send })),
 }));
-
-const SERVICE_ACCOUNT = JSON.stringify({ project_id: 'fake-project' });
 
 const wakeUp = {
   notificationId: 7n,
@@ -35,10 +27,9 @@ describe('PushService', () => {
 
   let warn: jest.SpyInstance;
 
-  // FIREBASE_SERVICE_ACCOUNT 값을 바꿔가며 서버 시작 시점까지 만든다
-  function createService(serviceAccount: string | undefined): PushService {
-    const config = { get: () => serviceAccount } as unknown as ConfigService;
-    const service = new PushService(config, prisma);
+  // 서버 시작 시점까지 만든다. app이 null이면 Firebase 비활성 상태
+  function createService(app: object | null = {}): PushService {
+    const service = new PushService({ app } as FirebaseService, prisma);
     service.onModuleInit();
     return service;
   }
@@ -55,15 +46,8 @@ describe('PushService', () => {
 
   afterEach(() => warn.mockRestore());
 
-  it('서비스 계정으로 시작 시 1회 초기화한다', () => {
-    createService(SERVICE_ACCOUNT);
-
-    expect(cert).toHaveBeenCalledWith({ project_id: 'fake-project' });
-    expect(initializeApp).toHaveBeenCalledTimes(1);
-  });
-
   it('상대의 모든 FID에 명세대로 보낸다 (data 값은 모두 문자열)', async () => {
-    await createService(SERVICE_ACCOUNT).sendWakeUp('target', wakeUp);
+    await createService().sendWakeUp('target', wakeUp);
 
     expect(findMany).toHaveBeenCalledWith({
       where: { user_id: 'target' },
@@ -94,7 +78,7 @@ describe('PushService', () => {
   });
 
   it('colorHex가 없으면 data.colorHex와 android color를 넣지 않는다', async () => {
-    await createService(SERVICE_ACCOUNT).sendWakeUp('target', {
+    await createService().sendWakeUp('target', {
       ...wakeUp,
       colorHex: null,
     });
@@ -110,7 +94,7 @@ describe('PushService', () => {
   ])('%s면 그 FID 행을 삭제한다', async (code) => {
     send.mockRejectedValueOnce(firebaseError(code));
 
-    await createService(SERVICE_ACCOUNT).sendWakeUp('target', wakeUp);
+    await createService().sendWakeUp('target', wakeUp);
 
     expect(deleteMany).toHaveBeenCalledTimes(1);
     expect(deleteMany).toHaveBeenCalledWith({ where: { fid: 'fid-1' } });
@@ -121,7 +105,7 @@ describe('PushService', () => {
     async (code) => {
       send.mockRejectedValueOnce(firebaseError(code));
 
-      await createService(SERVICE_ACCOUNT).sendWakeUp('target', wakeUp);
+      await createService().sendWakeUp('target', wakeUp);
 
       expect(deleteMany).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(code));
@@ -132,26 +116,15 @@ describe('PushService', () => {
     findMany.mockRejectedValueOnce(new Error('db down'));
 
     await expect(
-      createService(SERVICE_ACCOUNT).sendWakeUp('target', wakeUp),
+      createService().sendWakeUp('target', wakeUp),
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
   });
 
-  it('환경 변수가 없으면 경고만 남기고 푸시를 보내지 않는다', async () => {
-    await createService(undefined).sendWakeUp('target', wakeUp);
+  it('Firebase가 비활성 상태면 푸시를 보내지 않는다', async () => {
+    await createService(null).sendWakeUp('target', wakeUp);
 
-    expect(initializeApp).not.toHaveBeenCalled();
+    expect(findMany).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
-  it('JSON이 깨졌으면 푸시만 끄고, 로그에 값의 일부도 남기지 않는다', async () => {
-    const broken = '{"private_key": "SECRET-KEY-MATERIAL';
-
-    await createService(broken).sendWakeUp('target', wakeUp);
-
-    expect(send).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalled();
-    expect(JSON.stringify(warn.mock.calls)).not.toContain('SECRET');
   });
 });

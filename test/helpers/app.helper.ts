@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { Test, TestingModuleBuilder } from '@nestjs/testing';
 import { App } from 'supertest/types';
 import { AppModule } from '../../src/app.module';
 
@@ -14,12 +14,15 @@ function patchBigIntSerialization() {
 }
 
 // main.ts의 bootstrap()과 동일한 설정(ValidationPipe, BigInt 직렬화)으로 실제 앱과 같게 e2e용 앱 생성
-export async function createTestApp(): Promise<INestApplication<App>> {
+// configure로 외부 연동(Firebase 등)을 mock으로 바꿔 끼운다
+export async function createTestApp(
+  configure: (builder: TestingModuleBuilder) => TestingModuleBuilder = (b) => b,
+): Promise<INestApplication<App>> {
   patchBigIntSerialization();
 
-  const moduleFixture = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+  const moduleFixture = await configure(
+    Test.createTestingModule({ imports: [AppModule] }),
+  ).compile();
 
   const app = moduleFixture.createNestApplication();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));

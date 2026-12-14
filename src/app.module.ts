@@ -18,6 +18,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { StatsModule } from './modules/stats/stats.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
+import { FirebaseModule } from './common/firebase/firebase.module';
 import { PushModule } from './modules/push/push.module';
 
 @Module({
@@ -25,6 +26,7 @@ import { PushModule } from './modules/push/push.module';
     ConfigModule.forRoot({ isGlobal: true }), // .env를 전역에서 읽을 수 있게
     PrismaModule,
     SupabaseModule,
+    FirebaseModule,
     StorageModule,
     AuthModule,
     ProfilesModule,
