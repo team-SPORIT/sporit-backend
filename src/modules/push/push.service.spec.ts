@@ -14,7 +14,7 @@ const wakeUp = {
   notificationId: 7n,
   groupId: 3n,
   title: '운동화 끈 묶을 시간이에요',
-  body: '새벽 러닝',
+  body: '새벽 러닝 · 민수님이 깨웠어요',
   colorHex: '#0079FF',
 };
 

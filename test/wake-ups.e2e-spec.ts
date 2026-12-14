@@ -261,10 +261,16 @@ describe('친구 깨우기 (e2e)', () => {
     expect(log.message).toBe(body.message);
     expect(log.created_at.toISOString()).toBe(body.createdAt);
 
+    const sender = await prisma.profiles.findUniqueOrThrow({
+      where: { id: users.a.id },
+    });
     expect(mockSend).toHaveBeenCalledTimes(1);
     expect(mockSend.mock.calls[0][0]).toMatchObject({
       fid: fidB,
-      notification: { title: body.message, body: groupName },
+      notification: {
+        title: body.message,
+        body: `${groupName} · ${sender.nickname}님이 깨웠어요`,
+      },
       data: {
         type: 'wake_up',
         notificationId: body.id,

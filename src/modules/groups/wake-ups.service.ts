@@ -57,6 +57,12 @@ export class WakeUpsService {
       throw new BadRequestException('이미 오늘 운동을 올린 친구예요');
     }
 
+    // 푸시 본문용. 로그를 남기기 전에 읽어, 조회가 실패하면 푸시 없는 로그가 남지 않게 한다
+    const sender = await this.prisma.profiles.findUniqueOrThrow({
+      where: { id: userId },
+      select: { nickname: true },
+    });
+
     const log = await this.createLog({
       group_id: groupId,
       sender_id: userId,
@@ -71,7 +77,7 @@ export class WakeUpsService {
       notificationId: log.id,
       groupId,
       title: log.message,
-      body: membership.groups.name,
+      body: `${membership.groups.name} · ${sender.nickname}님이 깨웠어요`,
       colorHex: getColorHex(membership.groups.color),
     });
 
