@@ -21,7 +21,7 @@ export class NotificationsController {
   @ApiOperation({
     summary: '알림 목록 조회',
     description:
-      '나에게 온 깨우기를 최신순으로 최대 50개. 보낸 사람은 내려주지 않는다.',
+      '나에게 온 깨우기를 최신순으로 최대 50개. 보낸 사람(sender)은 id와 nickname만 내려준다.',
   })
   @ApiOkResponse({ type: NotificationResponseDto, isArray: true })
   findMine(
